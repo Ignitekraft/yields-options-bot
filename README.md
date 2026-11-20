@@ -131,6 +131,19 @@ confirms the applicable connection limit.
    `uvicorn app.main:app --host 0.0.0.0 --port 8000`
 8. Start the Telegram bot with your webhook or polling setup.
 
+## DashOS Plustive wallet proxy
+
+The `/internal/plustive` endpoint is a server-to-server proxy for the DashOS
+Supabase Wallet Edge Function. To enable it, configure `PLUSTIVE_API_KEY` and
+`WALLET_PROXY_SHARED_SECRET` in the Render service environment. The shared
+secret must also be configured in the DashOS Supabase project as
+`WALLET_PROXY_SHARED_SECRET`; set `WALLET_RENDER_PROXY_URL` there to
+`https://<this-render-service-host>/internal/plustive`.
+
+The proxy only forwards the fixed Plustive catalog and VTU routes used by
+DashOS. Keep both secrets out of source control and never put them in the
+mobile application.
+
 ## Welcome gifts, referrals, and payouts
 
 Apply the new migration with the other Supabase migrations before deploying this

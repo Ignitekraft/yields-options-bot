@@ -7,10 +7,12 @@ import hmac
 import json
 import logging
 import os
+import re
 import time
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -21,6 +23,24 @@ from app.services.auth_service import AuthService
 from app.services.trade_history_service import TradeHistoryService
 
 app = FastAPI(title="Yields", version="0.1.0")
+
+PLUSTIVE_BASE_URL = "https://api.plustiveimpact.com/api/v1"
+PLUSTIVE_GET_PATHS = {
+    "/billers",
+    "/cabletv/products",
+    "/electricity/products",
+    "/networks",
+    "/plans?service=data",
+}
+PLUSTIVE_POST_PATHS = {
+    "/airtime",
+    "/cabletv",
+    "/cabletv/verify",
+    "/data",
+    "/electricity",
+    "/electricity/verify",
+}
+MAX_PLUSTIVE_PROXY_BODY_BYTES = 16 * 1024
 
 auth_service = AuthService()
 trade_history_service = TradeHistoryService()
@@ -82,6 +102,99 @@ async def shutdown_event() -> None:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.post("/internal/plustive")
+async def plustive_proxy(request: Request):
+    shared_secret = settings.wallet_proxy_shared_secret
+    api_key = settings.plustive_api_key
+    if not shared_secret or not api_key:
+        raise HTTPException(status_code=503, detail="PLUSTIVE_PROXY_NOT_CONFIGURED")
+
+    authorization = request.headers.get("authorization", "")
+    scheme, separator, supplied_secret = authorization.partition(" ")
+    if (
+        scheme.lower() != "bearer"
+        or not separator
+        or not hmac.compare_digest(supplied_secret, shared_secret)
+    ):
+        raise HTTPException(status_code=401, detail="UNAUTHORIZED")
+
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > MAX_PLUSTIVE_PROXY_BODY_BYTES:
+                raise HTTPException(status_code=413, detail="REQUEST_TOO_LARGE")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="INVALID_CONTENT_LENGTH") from exc
+
+    raw_body = bytearray()
+    async for chunk in request.stream():
+        raw_body.extend(chunk)
+        if len(raw_body) > MAX_PLUSTIVE_PROXY_BODY_BYTES:
+            raise HTTPException(status_code=413, detail="REQUEST_TOO_LARGE")
+
+    try:
+        payload = json.loads(raw_body)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="INVALID_JSON") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="INVALID_REQUEST")
+
+    method = payload.get("method")
+    path = payload.get("path")
+    provider_body = payload.get("body")
+    if not isinstance(path, str) or len(path) > 160:
+        raise HTTPException(status_code=400, detail="INVALID_PROVIDER_PATH")
+    if method == "GET":
+        is_allowed = path in PLUSTIVE_GET_PATHS or bool(
+            re.fullmatch(r"/transactions/[A-Za-z0-9_-]{16,110}", path)
+        )
+        if provider_body is not None:
+            is_allowed = False
+    elif method == "POST":
+        is_allowed = (
+            path in PLUSTIVE_POST_PATHS
+            and isinstance(provider_body, dict)
+        )
+    else:
+        is_allowed = False
+    if not is_allowed:
+        raise HTTPException(status_code=400, detail="UNSUPPORTED_PROVIDER_REQUEST")
+
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Accept": "application/json",
+    }
+    request_options = {}
+    if method == "POST":
+        headers["Content-Type"] = "application/json"
+        request_options["json"] = provider_body
+
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(25.0),
+            follow_redirects=False,
+        ) as client:
+            upstream = await client.request(
+                method,
+                f"{PLUSTIVE_BASE_URL}{path}",
+                headers=headers,
+                **request_options,
+            )
+    except httpx.TimeoutException as exc:
+        logger.warning("Plustive proxy timed out (%s)", type(exc).__name__)
+        raise HTTPException(status_code=504, detail="PLUSTIVE_TIMEOUT") from exc
+    except httpx.RequestError as exc:
+        logger.warning("Plustive proxy request failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="PLUSTIVE_UNAVAILABLE") from exc
+
+    try:
+        provider_response = upstream.json()
+    except ValueError as exc:
+        logger.warning("Plustive returned a non-JSON response (status %s)", upstream.status_code)
+        raise HTTPException(status_code=502, detail="INVALID_PROVIDER_RESPONSE") from exc
+    return JSONResponse(status_code=upstream.status_code, content=provider_response)
 
 
 @app.get("/auth/deriv/callback", response_class=HTMLResponse)

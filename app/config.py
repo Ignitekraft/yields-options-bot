@@ -31,6 +31,8 @@ class Settings:
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
     gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
     whop_webhook_secret: str = os.getenv("WHOP_WEBHOOK_SECRET", "")
+    plustive_api_key: str = os.getenv("PLUSTIVE_API_KEY", "")
+    wallet_proxy_shared_secret: str = os.getenv("WALLET_PROXY_SHARED_SECRET", "")
     whop_telegram_user_metadata_key: str = os.getenv(
         "WHOP_TELEGRAM_USER_METADATA_KEY",
         "telegram_user_id",
