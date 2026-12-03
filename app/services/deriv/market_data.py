@@ -31,6 +31,13 @@ class MarketDataService:
         "step_400": "STPRNG4",
         "step_500": "STPRNG5",
     }
+    API_STEP_SYMBOLS = {
+        "STPRNG": "stpRNG",
+        "STPRNG2": "stpRNG2",
+        "STPRNG3": "stpRNG3",
+        "STPRNG4": "stpRNG4",
+        "STPRNG5": "stpRNG5",
+    }
 
     def __init__(self, ws_url: str | None = None) -> None:
         self.ws_url = ws_url or settings.deriv_public_ws_url
@@ -167,7 +174,14 @@ class MarketDataService:
     @classmethod
     def _api_symbol(cls, symbol: str) -> str:
         value = str(symbol or "").strip()
-        return cls.STEP_SYMBOLS.get(value.lower(), value)
+        lowered = value.lower()
+        if lowered in cls.STEP_SYMBOLS:
+            internal_symbol = cls.STEP_SYMBOLS[lowered]
+            return cls.API_STEP_SYMBOLS[internal_symbol]
+        for internal_symbol, api_symbol in cls.API_STEP_SYMBOLS.items():
+            if lowered == internal_symbol.lower() or lowered == api_symbol.lower():
+                return api_symbol
+        return value
 
     def get_active_symbols(self) -> list[dict[str, Any]]:
         response = self._request_public(

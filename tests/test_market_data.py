@@ -570,6 +570,21 @@ class MarketDataTests(unittest.TestCase):
         for key, value in expected.items():
             self.assertEqual(TradeExecutionService.normalize_step_symbol(key), value)
             self.assertEqual(TradeExecutionService.normalize_step_symbol(value), value)
+        api_symbols = {
+            "step_100": "stpRNG",
+            "step_200": "stpRNG2",
+            "step_300": "stpRNG3",
+            "step_400": "stpRNG4",
+            "step_500": "stpRNG5",
+        }
+        for key, value in api_symbols.items():
+            internal_symbol = expected[key]
+            self.assertEqual(
+                TradeExecutionService.deriv_step_symbol(key),
+                value,
+            )
+            self.assertEqual(MarketDataService._api_symbol(key), value)
+            self.assertEqual(MarketDataService._api_symbol(internal_symbol), value)
 
     def test_scanner_confirms_short_term_momentum_with_higher_timeframe_trend(self):
         scanner = YieldsScanner()
@@ -711,7 +726,7 @@ class MarketDataTests(unittest.TestCase):
         )
         self.assertEqual([tick["quote"] for tick in history], [100.1, 100.2])
         self.assertEqual([tick["epoch"] for tick in history], [now - 1, now])
-        self.assertEqual(socket.sent[0]["ticks_history"], "STPRNG")
+        self.assertEqual(socket.sent[0]["ticks_history"], "stpRNG")
         self.assertEqual(socket.sent[0]["count"], 5000)
         self.assertEqual(socket.sent[0]["style"], "ticks")
         self.assertEqual(socket.sent[0]["end"], "latest")
@@ -776,7 +791,7 @@ class MarketDataTests(unittest.TestCase):
         self.assertEqual(
             socket.sent[0],
             {
-                "ticks_history": "STPRNG",
+                "ticks_history": "stpRNG",
                 "count": 60,
                 "end": "latest",
                 "style": "candles",
@@ -854,6 +869,10 @@ class MarketDataTests(unittest.TestCase):
         self.assertEqual(results["step_100"][1][0]["close"], 100.5)
         self.assertEqual(results["step_200"][0][0]["quote"], 200.1)
         self.assertEqual(results["step_200"][1][0]["close"], 200.5)
+        self.assertEqual(
+            [request["ticks_history"] for request in socket.sent],
+            ["stpRNG", "stpRNG", "stpRNG2", "stpRNG2"],
+        )
 
     def test_active_symbols_uses_current_underlying_symbol_fields(self):
         service = MarketDataService()
@@ -863,10 +882,10 @@ class MarketDataTests(unittest.TestCase):
             return_value={
                 "active_symbols": [
                     {
-                        "underlying_symbol": "STPRNG",
+                        "underlying_symbol": "stpRNG",
                         "underlying_symbol_name": "Step Index 100",
                     },
-                    {"underlying_symbol": "STPRNG2"},
+                    {"underlying_symbol": "stpRNG2"},
                     {"display_name": "Missing symbol"},
                 ]
             },
@@ -878,12 +897,12 @@ class MarketDataTests(unittest.TestCase):
             symbols,
             [
                 {
-                    "symbol": "STPRNG",
+                    "symbol": "stpRNG",
                     "display_name": "Step Index 100",
                 },
                 {
-                    "symbol": "STPRNG2",
-                    "display_name": "STPRNG2",
+                    "symbol": "stpRNG2",
+                    "display_name": "stpRNG2",
                 },
             ],
         )
@@ -1163,7 +1182,7 @@ class MarketDataTests(unittest.TestCase):
                 "ask_price": 1.25,
             },
         )
-        self.assertEqual(websocket.sent[1]["underlying_symbol"], "STPRNG3")
+        self.assertEqual(websocket.sent[1]["underlying_symbol"], "stpRNG3")
         self.assertEqual(websocket.sent[1]["duration"], 3)
         self.assertEqual(websocket.sent[1]["duration_unit"], "t")
 
@@ -1235,10 +1254,7 @@ class MarketDataTests(unittest.TestCase):
                 )
             )
 
-        self.assertEqual(
-            fake_websocket.sent[1]["ticks"],
-            "STPRNG",
-        )
+        self.assertEqual(fake_websocket.sent[1]["ticks"], "stpRNG")
         self.assertEqual(result["entry_tick"], 100.25)
         self.assertEqual(result["exit_tick"], 100.75)
 
@@ -6126,15 +6142,15 @@ class MarketDataTests(unittest.TestCase):
             "step_300",
             "BULLISH",
             10.0,
-            expiry_duration=3,
-            expiry_unit="t",
+            expiry_duration=settings.default_expiry_duration,
+            expiry_unit=settings.default_expiry_unit,
         )
 
-        self.assertEqual(payload["underlying_symbol"], "STPRNG3")
+        self.assertEqual(payload["underlying_symbol"], "stpRNG3")
         self.assertNotIn("symbol", payload)
         self.assertEqual(payload["contract_type"], "CALL")
-        self.assertEqual(payload["duration"], 3)
-        self.assertEqual(payload["duration_unit"], "t")
+        self.assertEqual(payload["duration"], settings.default_expiry_duration)
+        self.assertEqual(payload["duration_unit"], settings.default_expiry_unit)
 
     def test_accumulator_proposal_omits_expiry_fields(self):
         payload = TradeExecutionService.build_proposal_payload(
@@ -6216,11 +6232,11 @@ class MarketDataTests(unittest.TestCase):
             "step_300",
             "BEARISH",
             10.0,
-            expiry_duration=3,
-            expiry_unit="t",
+            expiry_duration=settings.default_expiry_duration,
+            expiry_unit=settings.default_expiry_unit,
         )
 
-        self.assertEqual(payload["underlying_symbol"], "STPRNG3")
+        self.assertEqual(payload["underlying_symbol"], "stpRNG3")
         self.assertEqual(payload["contract_type"], "PUT")
 
     def test_martingale_state_machine(self):

@@ -44,6 +44,13 @@ class TradeExecutionService:
         "step_400": "STPRNG4",
         "step_500": "STPRNG5",
     }
+    DERIV_STEP_SYMBOL_MAP = {
+        "STPRNG": "stpRNG",
+        "STPRNG2": "stpRNG2",
+        "STPRNG3": "stpRNG3",
+        "STPRNG4": "stpRNG4",
+        "STPRNG5": "stpRNG5",
+    }
 
     _req_counter = itertools.count(1)
 
@@ -74,6 +81,11 @@ class TradeExecutionService:
             return upper
 
         raise ValueError(f"UNSUPPORTED_STEP_MARKET:{symbol}")
+
+    @classmethod
+    def deriv_step_symbol(cls, symbol: str) -> str:
+        normalized = cls.normalize_step_symbol(symbol)
+        return cls.DERIV_STEP_SYMBOL_MAP[normalized]
 
     @staticmethod
     def normalize_accumulator_symbol(symbol: str) -> str:
@@ -218,7 +230,7 @@ class TradeExecutionService:
             "underlying_symbol": (
                 cls.normalize_accumulator_symbol(symbol)
                 if contract_mode == "accumulator"
-                else cls.normalize_step_symbol(symbol)
+                else cls.deriv_step_symbol(symbol)
             ),
             "req_id": cls.next_req_id(),
         }
@@ -826,7 +838,7 @@ class TradeExecutionService:
                     await send_deriv_websocket_request(
                         websocket,
                         {
-                            "ticks": self.normalize_step_symbol(market_symbol),
+                            "ticks": self.deriv_step_symbol(market_symbol),
                             "subscribe": 1,
                             "req_id": tick_req_id,
                         },
@@ -857,8 +869,17 @@ class TradeExecutionService:
                         subscribe=True,
                         contract_mode=str(preload.get("contract_mode") or "rise_fall"),
                     )
+                    proposal_key_symbol = (
+                        self.normalize_accumulator_symbol(
+                            str(preload["symbol"])
+                        )
+                        if preload.get("contract_mode") == "accumulator"
+                        else self.normalize_step_symbol(
+                            str(preload["symbol"])
+                        )
+                    )
                     proposal_request_keys[proposal_payload["req_id"]] = (
-                        f"{proposal_payload['underlying_symbol']}:"
+                        f"{proposal_key_symbol}:"
                         f"{proposal_payload['contract_type']}:"
                         f"{proposal_payload['amount']:.2f}"
                     )
