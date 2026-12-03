@@ -75,13 +75,15 @@ $0.35, no more than 1% of the selected account balance, and have no more than
 two decimal places. Real Auto Trade requires at least $5 in the selected
 real account. The selected market and direction remain pinned from analysis
 through confirmation. Rise/Fall contracts expire after 20 seconds. Each
-session runs once until profit reaches 9.6 times the initial stake. The first
-Rise/Fall loss triggers one accumulator buy contract on Volatility 10
-(`R_10`) using 100 times the initial stake, a 1% growth rate, and a $0.01
+session runs once until profit reaches 9.6 times the initial stake. Rise/Fall
+stakes double after each loss for up to four steps. A loss at the fourth step
+triggers one accumulator buy contract on Volatility 10 (`R_10`) using 34 times
+the fourth-step stake, a 1% growth rate, and a $0.01
 take-profit limit. Accumulators have no user-supplied duration; Deriv determines
 the contract's maximum duration from the market and proposal. If the
 accumulator loses, the session ends as a loss; if it wins, trading continues
-with Rise/Fall at the initial stake. After a contract is bought, settlement
+with Rise/Fall at the initial stake. A Rise/Fall win at any step also resets
+the stake to the initial amount. After a contract is bought, settlement
 monitoring reconnects with a fresh account URL
 and retries transient errors until Deriv confirms the result; no next contract
 is purchased before that confirmation. This recovery depends on the bot process

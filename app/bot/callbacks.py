@@ -37,10 +37,6 @@ from app.bot.handlers import (
 )
 from app.bot.keyboards import TelegramKeyboard
 from app.config import settings
-from app.services.auto_trade_service import (
-    MAX_CONSECUTIVE_LOSSES,
-    next_direction_after_loss,
-)
 from app.services.chart_analysis import (
     MAX_SCREENSHOT_BYTES,
     ChartAnalysis,
@@ -1762,7 +1758,11 @@ async def _run_auto_trade_loop(update, state) -> None:
                 "\n\n✅ Accumulator recovery completed with a positive "
                 "session result. The session ended in profit."
             )
-        elif not record["won"] and record["next_status"] == "running":
+        elif (
+            not record["won"]
+            and record["next_status"] == "running"
+            and record["next_contract_mode"] == "accumulator"
+        ):
             result_text += "\n\n🔄 Recovery activated."
         elif record["won"]:
             result_text += "\n\n✅ Cycle completed."
@@ -1842,6 +1842,7 @@ async def _run_auto_trade_loop(update, state) -> None:
             "profit": profit,
             "won": won,
             "next_status": current.status,
+            "next_contract_mode": current.contract_mode,
             "next_stake": current.current_stake,
             "direction": trade_direction,
             "next_direction": current.direction,
@@ -1905,8 +1906,7 @@ async def _run_auto_trade_loop(update, state) -> None:
                 user_id,
                 current,
                 (
-                    f"Auto Trade stopped after {MAX_CONSECUTIVE_LOSSES} "
-                    "consecutive losses. "
+                    "Auto Trade stopped after the recovery contract lost. "
                     "No further trade was placed."
                     if stopped_for_losses
                     else (
@@ -1991,40 +1991,52 @@ async def _run_auto_trade_loop(update, state) -> None:
                 )
                 return immediate_trade_result
 
+            preload_proposal_specs = [
+                (
+                    current.market_symbol or current.symbol,
+                    current.original_direction or current.direction,
+                    round(current.base_stake, 2),
+                    "rise_fall",
+                )
+            ]
+            if current.contract_mode == "rise_fall":
+                if current.martingale_step < settings.auto_trade_rise_fall_steps:
+                    preload_proposal_specs.append(
+                        (
+                            current.market_symbol or current.symbol,
+                            current.direction,
+                            round(
+                                current.current_stake
+                                * settings.martingale_multiplier,
+                                2,
+                            ),
+                            "rise_fall",
+                        )
+                    )
+                else:
+                    preload_proposal_specs.append(
+                        (
+                            "R_10",
+                            current.direction,
+                            round(
+                                current.current_stake
+                                * settings.auto_trade_recovery_stake_multiplier,
+                                2,
+                            ),
+                            "accumulator",
+                        )
+                    )
             preload_proposals = [
                 {
-                    "symbol": (
-                        "R_10"
-                        if contract_mode == "accumulator"
-                        else current.market_symbol or current.symbol
-                    ),
+                    "symbol": symbol,
                     "direction": direction,
                     "stake": stake,
                     "currency": current.currency,
                     "contract_mode": contract_mode,
-                    "expiry_duration": (
-                        settings.default_expiry_duration
-                    ),
-                    "expiry_unit": (
-                        settings.default_expiry_unit
-                    ),
+                    "expiry_duration": settings.default_expiry_duration,
+                    "expiry_unit": settings.default_expiry_unit,
                 }
-                for direction, stake, contract_mode in (
-                    (
-                        current.original_direction or current.direction,
-                        round(current.base_stake, 2),
-                        "rise_fall",
-                    ),
-                    (
-                        current.direction,
-                        round(
-                            current.base_stake
-                            * settings.auto_trade_recovery_stake_multiplier,
-                            2,
-                        ),
-                        "accumulator",
-                    ),
-                )
+                for symbol, direction, stake, contract_mode in preload_proposal_specs
             ]
             if settings.default_expiry_unit == "t":
                 start_next_token_reservation()
@@ -2634,8 +2646,7 @@ async def _dispatch_callback(update, context) -> None:
             "• Choose the stake after a directional setup is found\n"
             "• Auto Trade executes the selected Rise/Fall setup\n"
             "• Each cycle reports its trade steps and results\n"
-            f"• Smart Scaling uses a {settings.martingale_multiplier:g}x factor\n"
-            f"• Auto Trade stops after {MAX_CONSECUTIVE_LOSSES} consecutive losses\n"
+            "• Auto Trade stops if the recovery contract loses\n"
             f"• The run stops after {settings.auto_trade_cycles} winning cycles, "
             "when tokens or balance "
             "run out, or if Deriv rejects a trade"

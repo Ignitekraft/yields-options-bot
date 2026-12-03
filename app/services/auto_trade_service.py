@@ -9,7 +9,6 @@ from typing import Any
 from app.config import settings
 
 AUTO_TRADE_STALE_SECONDS = int(getattr(settings, "auto_trade_stale_seconds", 1800))
-MAX_CONSECUTIVE_LOSSES = 1
 
 
 def opposite_direction(direction: str) -> str:
@@ -338,16 +337,23 @@ class AutoTradeService:
 
             state.losses += 1
             state.consecutive_losses += 1
-            state.recovery_attempted = True
-            state.contract_mode = "accumulator"
-            state.accumulator_runs = 0
-            state.accumulator_losses = 0
-            state.current_stake = round(
-                state.base_stake
-                * float(settings.auto_trade_recovery_stake_multiplier),
-                2,
-            )
-            state.martingale_step += 1
+            if state.martingale_step < settings.auto_trade_rise_fall_steps:
+                state.current_stake = round(
+                    state.current_stake * float(settings.martingale_multiplier),
+                    2,
+                )
+                state.martingale_step += 1
+            else:
+                state.recovery_attempted = True
+                state.contract_mode = "accumulator"
+                state.accumulator_runs = 0
+                state.accumulator_losses = 0
+                state.current_stake = round(
+                    state.current_stake
+                    * float(settings.auto_trade_recovery_stake_multiplier),
+                    2,
+                )
+                state.martingale_step += 1
             state.status = "running"
             self._executing.discard(key)
             return state
