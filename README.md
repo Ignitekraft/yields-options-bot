@@ -78,7 +78,7 @@ through confirmation. Rise/Fall contracts expire after 20 seconds. Each
 session runs once until profit reaches 9.6 times the initial stake. Rise/Fall
 stakes double after each loss for up to four steps. A loss at the fourth step
 triggers one accumulator buy contract on Volatility 10 (`R_10`) using 34 times
-the fourth-step stake, a 1% growth rate, and a $0.01
+the fourth-step stake, a 3% growth rate, and a $0.01
 take-profit limit. Accumulators have no user-supplied duration; Deriv determines
 the contract's maximum duration from the market and proposal. If the
 accumulator loses, the session ends as a loss; if it wins, trading continues

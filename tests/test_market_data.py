@@ -6166,7 +6166,7 @@ class MarketDataTests(unittest.TestCase):
         self.assertEqual(payload["contract_type"], "ACCU")
         self.assertEqual(payload["currency"], "USD")
         self.assertEqual(payload["underlying_symbol"], "R_10")
-        self.assertEqual(payload["growth_rate"], 0.01)
+        self.assertEqual(payload["growth_rate"], 0.03)
         self.assertEqual(payload["limit_order"], {"take_profit": 0.01})
         self.assertEqual(payload["subscribe"], 1)
         self.assertIsInstance(payload["req_id"], int)
