@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import httpx
 from cryptography.fernet import Fernet
+from telegram.error import TimedOut
 
 from app.bot.callbacks import (
     _auto_trade_failure_message,
@@ -381,10 +382,36 @@ class MarketDataTests(unittest.TestCase):
             asyncio.run(dispatch_callback(update, SimpleNamespace()))
 
         answer.assert_awaited_once_with(
-            "Auto Trade couldn't finish that step. Check your Deriv account "
-            "before trying again.",
+            "Auto Trade couldn't complete that step. Please check the "
+            "latest chat status before retrying.",
             show_alert=True,
         )
+
+    def test_telegram_callback_ack_timeout_does_not_block_auto_trade_action(self):
+        answer = AsyncMock(side_effect=TimedOut("Telegram request timed out"))
+        edit_message_text = AsyncMock()
+        query = SimpleNamespace(
+            data="AUTO_TRADE_CANCEL",
+            answer=answer,
+            edit_message_text=edit_message_text,
+        )
+        update = SimpleNamespace(
+            callback_query=query,
+            effective_user=SimpleNamespace(id="callback-timeout-user"),
+        )
+
+        with patch(
+            "app.bot.callbacks.auto_trade_service.clear_custom_stake_request"
+        ) as clear_custom_stake, patch(
+            "app.bot.callbacks.auto_trade_service.cancel_run",
+            return_value=None,
+        ) as cancel_run:
+            asyncio.run(dispatch_callback(update, SimpleNamespace()))
+
+        answer.assert_awaited_once_with()
+        clear_custom_stake.assert_called_once_with("callback-timeout-user")
+        cancel_run.assert_called_once_with("callback-timeout-user")
+        edit_message_text.assert_awaited_once()
 
     def test_oauth_errors_are_friendly_and_not_reflected_as_html(self):
         denied = asyncio.run(

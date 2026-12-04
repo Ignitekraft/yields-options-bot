@@ -9,9 +9,11 @@ from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_UP
 try:
     from telegram import InputMediaPhoto
     from telegram.constants import ParseMode
+    from telegram.error import NetworkError as TelegramNetworkError
 except ImportError:  # pragma: no cover
     InputMediaPhoto = None
     ParseMode = None
+    TelegramNetworkError = None
 
 from app.bot.handlers import (
     account_mode_service,
@@ -2506,13 +2508,23 @@ async def dispatch_callback(update, context) -> None:
     data = str(getattr(query, "data", "") or "")
     try:
         await _dispatch_callback(update, context)
-    except Exception:
+    except Exception as exc:
+        if (
+            TelegramNetworkError is not None
+            and isinstance(exc, TelegramNetworkError)
+        ):
+            logger.warning(
+                "Telegram network request failed while processing callback %s",
+                data,
+                exc_info=True,
+            )
+            return
         if data == "START_AUTO_TRADE" or data.startswith("AUTO_TRADE"):
             logger.exception("Unhandled Auto Trade callback failure")
             try:
                 await query.answer(
-                    "Auto Trade couldn't finish that step. Check your Deriv "
-                    "account before trying again.",
+                    "Auto Trade couldn't complete that step. Please check the "
+                    "latest chat status before retrying.",
                     show_alert=True,
                 )
             except Exception:
@@ -2533,7 +2545,20 @@ async def _dispatch_callback(update, context) -> None:
         "AUTO_TRADE_START_SCAN",
         "AUTO_TRADE_TRADE_ANYWAY",
     }:
-        await query.answer()
+        try:
+            await query.answer()
+        except Exception as exc:
+            if (
+                TelegramNetworkError is None
+                or not isinstance(exc, TelegramNetworkError)
+            ):
+                raise
+            logger.warning(
+                "Telegram callback acknowledgement timed out; continuing "
+                "callback %s",
+                data,
+                exc_info=True,
+            )
 
     user_id = update.effective_user.id
     user_key = str(user_id)
