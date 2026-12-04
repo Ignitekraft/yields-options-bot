@@ -74,7 +74,7 @@ choose Custom amount and enter a stake directly; the amount must be at least
 $0.35, no more than 1% of the selected account balance, and have no more than
 two decimal places. Real Auto Trade requires at least $5 in the selected
 real account. The selected market and direction remain pinned from analysis
-through confirmation. Rise/Fall contracts expire after 20 seconds. Each
+through confirmation. Rise/Fall contracts expire after 1 tick. Each
 session runs once until profit reaches 9.6 times the initial stake. Rise/Fall
 stakes double after each loss for up to four steps. A loss at the fourth step
 triggers one accumulator buy contract on Volatility 10 (`R_10`) using 34 times

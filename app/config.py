@@ -53,8 +53,8 @@ class Settings:
         "step_400",
         "step_500",
     )
-    default_expiry_duration: int = 20
-    default_expiry_unit: str = "s"
+    default_expiry_duration: int = 1
+    default_expiry_unit: str = "t"
     auto_trade_cycles: int = 1
     auto_trade_multiplier: float = 2.0
     martingale_multiplier: float = 2.0

@@ -1183,7 +1183,10 @@ class MarketDataTests(unittest.TestCase):
             },
         )
         self.assertEqual(websocket.sent[1]["underlying_symbol"], "stpRNG3")
-        self.assertEqual(websocket.sent[1]["duration"], 3)
+        self.assertEqual(
+            websocket.sent[1]["duration"],
+            settings.default_expiry_duration,
+        )
         self.assertEqual(websocket.sent[1]["duration_unit"], "t")
 
     def test_monitor_contract_uses_live_ticks_when_contract_ticks_are_missing(self):
@@ -1429,7 +1432,10 @@ class MarketDataTests(unittest.TestCase):
             )
 
         self.assertEqual(result["status"], "accepted")
-        self.assertEqual(result["expiry_duration"], 3)
+        self.assertEqual(
+            result["expiry_duration"],
+            settings.default_expiry_duration,
+        )
         self.assertEqual(result["expiry_unit"], "t")
         connect.assert_not_called()
         create_proposal.assert_not_awaited()
@@ -4161,8 +4167,12 @@ class MarketDataTests(unittest.TestCase):
             "market_mismatch",
             instructions,
         )
-        self.assertIn("after 3 ticks", instructions)
-        self.assertIn("at least 9 ticks", instructions)
+        self.assertIn("after 1 tick", instructions)
+        self.assertIn(
+            f"at least {settings.default_expiry_duration * settings.auto_trade_cycles} "
+            "ticks",
+            instructions,
+        )
         self.assertIn("most recent visible price action", instructions)
         self.assertIn("not a calibrated win probability", instructions)
         self.assertIn(
@@ -6092,48 +6102,47 @@ class MarketDataTests(unittest.TestCase):
         self.assertIn("Data available for 1/5 markets", message)
         self.assertIn("Step 500", message)
 
-    def test_fixed_expiry_is_three_ticks_and_session_target_is_ten_cycles(self):
-        self.assertEqual(settings.default_expiry_duration, 3)
+    def test_fixed_expiry_is_one_tick_and_session_defaults(self):
+        self.assertEqual(settings.default_expiry_duration, 1)
         self.assertEqual(settings.default_expiry_unit, "t")
-        self.assertEqual(settings.auto_trade_cycles, 10)
         self.assertEqual(settings.auto_trade_multiplier, 2.0)
         self.assertEqual(settings.martingale_multiplier, 2.0)
         payload = TradeExecutionService.build_proposal_payload(
             "step_300",
             "BULLISH",
             10.0,
-            expiry_duration=3,
+            expiry_duration=1,
             expiry_unit="t",
         )
 
-        self.assertEqual(payload["duration"], 3)
+        self.assertEqual(payload["duration"], 1)
         self.assertEqual(payload["duration_unit"], "t")
         proposal = TradingService().create_proposal("step_300", amount=1.0)
-        self.assertEqual(proposal["duration"], 3)
+        self.assertEqual(proposal["duration"], 1)
         self.assertEqual(proposal["duration_unit"], "t")
         with self.assertRaisesRegex(ValueError, "YIELDS_EXPIRY_UNIT_MUST_BE_T"):
             TradeExecutionService.build_proposal_payload(
                 "step_300",
                 "BULLISH",
                 10.0,
-                expiry_duration=3,
+                expiry_duration=1,
                 expiry_unit="s",
             )
         run = AutoTradeService().start_run(
-            "ten-cycle-default-user",
+            "default-cycle-user",
             "step_300",
             "BULLISH",
             1.0,
         )
-        self.assertEqual(run.max_cycles, 10)
-        self.assertEqual(run.expiry_duration, 3)
+        self.assertEqual(run.max_cycles, settings.auto_trade_cycles)
+        self.assertEqual(run.expiry_duration, 1)
         self.assertEqual(run.expiry_unit, "t")
-        with self.assertRaisesRegex(ValueError, "YIELDS_EXPIRY_MUST_BE_3_TICKS"):
+        with self.assertRaisesRegex(ValueError, "YIELDS_EXPIRY_MUST_BE_1_TICKS"):
             TradeExecutionService.build_proposal_payload(
                 "step_300",
                 "BULLISH",
                 10.0,
-                expiry_duration=5,
+                expiry_duration=2,
                 expiry_unit="t",
             )
 
