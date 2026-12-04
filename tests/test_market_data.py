@@ -1768,9 +1768,10 @@ class MarketDataTests(unittest.TestCase):
         self.assertEqual(replacement.symbol, "step_300")
         self.assertEqual(replacement.status, "awaiting_confirmation")
 
-    def test_auto_trade_scales_four_rise_fall_losses_before_recovery(self):
+    def test_auto_trade_scales_three_rise_fall_losses_before_recovery(self):
         self.assertEqual(settings.martingale_multiplier, 2.0)
-        self.assertEqual(settings.auto_trade_rise_fall_steps, 4)
+        self.assertEqual(settings.auto_trade_rise_fall_steps, 3)
+        self.assertEqual(settings.auto_trade_recovery_stake_multiplier, 2.0)
         self.assertEqual(
             TradeExecutionService.calculate_next_stake(10.0, 2),
             20.0,
@@ -1785,7 +1786,7 @@ class MarketDataTests(unittest.TestCase):
             account_mode="demo",
         )
 
-        expected_stakes = (4.0, 8.0, 16.0)
+        expected_stakes = (4.0, 8.0)
         for loss_number, expected_stake in enumerate(expected_stakes, start=1):
             state = service.advance_after_result(
                 "martingale-user",
@@ -1797,6 +1798,7 @@ class MarketDataTests(unittest.TestCase):
             self.assertEqual(state.current_stake, expected_stake)
             self.assertEqual(state.consecutive_losses, loss_number)
 
+        third_step_stake = state.current_stake
         state = service.advance_after_result(
             "martingale-user",
             won=False,
@@ -1804,22 +1806,22 @@ class MarketDataTests(unittest.TestCase):
         )
         self.assertEqual(state.status, "running")
         self.assertEqual(state.contract_mode, "accumulator")
-        self.assertEqual(state.current_stake, 16.0 * 34.0)
-        self.assertEqual(state.martingale_step, 5)
-        self.assertEqual(state.consecutive_losses, 4)
-        self.assertEqual(state.losses, 4)
+        self.assertEqual(state.current_stake, third_step_stake * 2.0)
+        self.assertEqual(state.martingale_step, 4)
+        self.assertEqual(state.consecutive_losses, 3)
+        self.assertEqual(state.losses, 3)
 
-    def test_auto_trade_places_recovery_after_fourth_scaled_loss(self):
+    def test_auto_trade_places_recovery_after_third_scaled_loss(self):
         service = AutoTradeService()
         state = service.start_run(
-            "five-loss-report-user",
+            "four-loss-report-user",
             "step_100",
             "BEARISH",
             10.0,
             max_cycles=1,
             account_mode="demo",
         )
-        service.confirm_run("five-loss-report-user")
+        service.confirm_run("four-loss-report-user")
         executed_stakes = []
         executed_directions = []
         recorded_trades = []
@@ -1858,7 +1860,7 @@ class MarketDataTests(unittest.TestCase):
 
         update = SimpleNamespace(
             callback_query=FakeQuery(),
-            effective_user=SimpleNamespace(id="five-loss-report-user"),
+            effective_user=SimpleNamespace(id="four-loss-report-user"),
         )
 
         async def fake_execute_trade(_user_id, trade_state, **kwargs):
@@ -1942,15 +1944,13 @@ class MarketDataTests(unittest.TestCase):
 
         self.assertEqual(
             executed_stakes,
-            [10.0, 20.0, 40.0, 80.0, 2720.0],
+            [10.0, 20.0, 40.0, 80.0],
         )
-        self.assertEqual(preloads_by_trade[3][1]["contract_mode"], "accumulator")
-        self.assertEqual(preloads_by_trade[3][1]["stake"], 2720.0)
-        self.assertEqual(preloads_by_trade[4][0]["contract_mode"], "rise_fall")
-        self.assertEqual(preloads_by_trade[4][0]["stake"], 10.0)
+        self.assertEqual(preloads_by_trade[2][1]["contract_mode"], "accumulator")
+        self.assertEqual(preloads_by_trade[2][1]["stake"], 80.0)
         self.assertEqual(
             executed_directions,
-            ["BEARISH"] * 5,
+            ["BEARISH"] * 4,
         )
         self.assertEqual(
             [trade["direction"] for trade in recorded_trades],
@@ -1961,9 +1961,9 @@ class MarketDataTests(unittest.TestCase):
             all(parse_mode == "HTML" for report in cycle_reports for parse_mode in report.parse_modes)
         )
         self.assertIn("Cycle 1", cycle_reports[0].text)
-        self.assertEqual(cycle_reports[0].text.count("Step "), 5)
+        self.assertEqual(cycle_reports[0].text.count("Step "), 4)
         self.assertIn("⚡ Cycle 1 Step 1", cycle_reports[0].text)
-        self.assertIn("⚡ Cycle 1 Step 5", cycle_reports[0].text)
+        self.assertIn("⚡ Cycle 1 Step 4", cycle_reports[0].text)
         self.assertIn("Direction: BEARISH", cycle_reports[0].text)
         self.assertIn(
             "<pre>🔴 Invest: $10.00 → -$10.00\n"
@@ -1973,9 +1973,9 @@ class MarketDataTests(unittest.TestCase):
         self.assertEqual(cycle_reports[0].text.count("Recovery activated."), 1)
         self.assertIn("Accumulator recovery completed with a negative", cycle_reports[0].text)
         self.assertEqual(state.status, "recovery_failed")
-        self.assertEqual(state.consecutive_losses, 4)
-        self.assertEqual(state.losses, 5)
-        self.assertEqual(len(token_reservations), 5)
+        self.assertEqual(state.consecutive_losses, 3)
+        self.assertEqual(state.losses, 4)
+        self.assertEqual(len(token_reservations), 4)
         self.assertEqual(len(token_refunds), 1)
         self.assertEqual(len(end_photos), 1)
         self.assertEqual(
@@ -1988,7 +1988,7 @@ class MarketDataTests(unittest.TestCase):
             "Auto Trade recovery failed.",
         )
         session_end_message.assert_awaited_once_with(
-            "five-loss-report-user",
+            "four-loss-report-user",
             state,
             "Auto Trade stopped after the recovery contract lost. "
             "No further trade was placed.",
@@ -6182,22 +6182,22 @@ class MarketDataTests(unittest.TestCase):
         self.assertNotIn("duration", payload)
         self.assertNotIn("duration_unit", payload)
 
-    def test_accumulator_recovery_runs_once_after_four_rise_fall_losses(self):
+    def test_accumulator_recovery_runs_once_after_three_rise_fall_losses(self):
         service = AutoTradeService()
-        state = service.start_run("four-loss-stake-run", "step_300", "BULLISH", 2.0)
+        state = service.start_run("three-loss-stake-run", "step_300", "BULLISH", 2.0)
 
         for _ in range(settings.auto_trade_rise_fall_steps):
             state = service.advance_after_result(
-                "four-loss-stake-run",
+                "three-loss-stake-run",
                 won=False,
                 profit=-state.current_stake,
             )
         self.assertEqual(state.contract_mode, "accumulator")
-        self.assertEqual(state.current_stake, 16.0 * 34.0)
+        self.assertEqual(state.current_stake, 8.0 * 2.0)
         self.assertEqual(state.accumulator_runs, 0)
 
         state = service.advance_after_result(
-            "four-loss-stake-run", won=True, profit=2.0
+            "three-loss-stake-run", won=True, profit=2.0
         )
         self.assertEqual(state.status, "running")
         self.assertEqual(state.contract_mode, "rise_fall")
@@ -6216,9 +6216,9 @@ class MarketDataTests(unittest.TestCase):
                 won=False,
                 profit=-small_stake.current_stake,
             )
-        self.assertEqual(small_stake.current_stake, round(2.8 * 34.0, 2))
+        self.assertEqual(small_stake.current_stake, round(1.4 * 2.0, 2))
 
-        self.assertEqual(state.total_profit_loss, -28.0)
+        self.assertEqual(state.total_profit_loss, -12.0)
 
     def test_accumulator_loss_ends_after_one_run(self):
         service = AutoTradeService()

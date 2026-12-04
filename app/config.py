@@ -59,8 +59,8 @@ class Settings:
     auto_trade_multiplier: float = 2.0
     martingale_multiplier: float = 2.0
     auto_trade_profit_target_multiplier: float = 9.6
-    auto_trade_rise_fall_steps: int = 4
-    auto_trade_recovery_stake_multiplier: float = 34.0
+    auto_trade_rise_fall_steps: int = 3
+    auto_trade_recovery_stake_multiplier: float = 2.0
     auto_trade_accumulator_runs: int = 1
     auto_trade_accumulator_growth_rate: float = 3.0
     auto_trade_accumulator_take_profit: float = 0.01
