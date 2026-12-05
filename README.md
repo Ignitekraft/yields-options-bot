@@ -77,8 +77,8 @@ real account. The selected market and direction remain pinned from analysis
 through confirmation. Rise/Fall contracts expire after 1 tick. Each
 session runs once until profit reaches 9.6 times the initial stake. Rise/Fall
 stakes double after each loss for up to three steps. A loss at the third step
-triggers one accumulator buy contract on Volatility 10 (`R_10`) using twice
-the third-step stake, a 3% growth rate, and a $0.01
+triggers one accumulator buy contract on Volatility 10 (`R_10`) using 68 times
+the third-step stake (2 × 34), a 3% growth rate, and a $0.01
 take-profit limit. Accumulators have no user-supplied duration; Deriv determines
 the contract's maximum duration from the market and proposal. If the
 accumulator loses, the session ends as a loss; if it wins, trading continues

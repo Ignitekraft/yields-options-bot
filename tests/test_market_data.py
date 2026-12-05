@@ -1798,7 +1798,7 @@ class MarketDataTests(unittest.TestCase):
     def test_auto_trade_scales_three_rise_fall_losses_before_recovery(self):
         self.assertEqual(settings.martingale_multiplier, 2.0)
         self.assertEqual(settings.auto_trade_rise_fall_steps, 3)
-        self.assertEqual(settings.auto_trade_recovery_stake_multiplier, 2.0)
+        self.assertEqual(settings.auto_trade_recovery_stake_multiplier, 68.0)
         self.assertEqual(
             TradeExecutionService.calculate_next_stake(10.0, 2),
             20.0,
@@ -1833,7 +1833,7 @@ class MarketDataTests(unittest.TestCase):
         )
         self.assertEqual(state.status, "running")
         self.assertEqual(state.contract_mode, "accumulator")
-        self.assertEqual(state.current_stake, third_step_stake * 2.0)
+        self.assertEqual(state.current_stake, third_step_stake * 2.0 * 34.0)
         self.assertEqual(state.martingale_step, 4)
         self.assertEqual(state.consecutive_losses, 3)
         self.assertEqual(state.losses, 3)
@@ -1971,10 +1971,10 @@ class MarketDataTests(unittest.TestCase):
 
         self.assertEqual(
             executed_stakes,
-            [10.0, 20.0, 40.0, 80.0],
+            [10.0, 20.0, 40.0, 2720.0],
         )
         self.assertEqual(preloads_by_trade[2][1]["contract_mode"], "accumulator")
-        self.assertEqual(preloads_by_trade[2][1]["stake"], 80.0)
+        self.assertEqual(preloads_by_trade[2][1]["stake"], 2720.0)
         self.assertEqual(
             executed_directions,
             ["BEARISH"] * 4,
@@ -6220,7 +6220,7 @@ class MarketDataTests(unittest.TestCase):
                 profit=-state.current_stake,
             )
         self.assertEqual(state.contract_mode, "accumulator")
-        self.assertEqual(state.current_stake, 8.0 * 2.0)
+        self.assertEqual(state.current_stake, 8.0 * 2.0 * 34.0)
         self.assertEqual(state.accumulator_runs, 0)
 
         state = service.advance_after_result(
@@ -6243,7 +6243,10 @@ class MarketDataTests(unittest.TestCase):
                 won=False,
                 profit=-small_stake.current_stake,
             )
-        self.assertEqual(small_stake.current_stake, round(1.4 * 2.0, 2))
+        self.assertEqual(
+            small_stake.current_stake,
+            round(1.4 * 2.0 * 34.0, 2),
+        )
 
         self.assertEqual(state.total_profit_loss, -12.0)
 
